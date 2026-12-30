@@ -7,17 +7,26 @@ Keys:  [space]/[enter] start/stop recording   [p] play reference   [l] play last
 
 import argparse
 import sys
-
+import uuid
 import numpy as np
 
-from koe_capt.database import conninfo_from_env, fetch_reference
-from koe_capt.audio import decode, to_mono_at, AudioIO
+from koe_capt.database import conninfo_from_env, fetch_reference, save_take
+from koe_capt.audio import decode, to_mono_at, encode_flac
 from koe_capt.terminal import run_session
+import koe_capt.audio_io as aio
 
 PGDATABASE = "jisho"
 
+
 def parse_device(value: str | None):
     return int(value) if value and value.isdigit() else value
+
+
+def save_callback(conninfo, cfg, ref):
+    def inner(take: np.ndarray) -> uuid.UUID:
+        data = encode_flac(take, cfg.sample_rate)
+        return save_take(conninfo, ref, data, cfg.sample_rate, len(take))
+    return inner
 
 
 def main() -> None:
@@ -37,19 +46,18 @@ def main() -> None:
     ref = fetch_reference(conninfo, args.reference, args.type)
     ref_samples, ref_rate = decode(ref["data"])
 
+    cfg = aio.resolve_config(parse_device(args.device), parse_device(args.output), args.channel)
+    ref_play = to_mono_at(ref_samples, ref_rate, cfg.sample_rate)
+
     print(f"Reference: {ref['surface_txt']}  ({ref['reading_txt'] or '-'})  [{ref['uuid']}]")
+    print(f"Input:     {cfg.in_name}, channel {cfg.channel}, {cfg.sample_rate} Hz")
+    print(f"Output:    {cfg.out_name}, {cfg.out_channels} ch")
+    print("Keys: [space] record/stop  [p] reference  [l] last take  [s] save  [q] quit\n")
 
-    # TODO: Collect (default) input/output device information:
-
-
-    with AudioIO(parse_device(args.device), parse_device(args.output), args.channel, args.preroll) as io_:
-        print(f"Input:     {io_.in_name}, channel {io_.channel}, {io_.sample_rate} Hz")
-        print(f"Output:    {io_.out_name}, {io_.out_channels} ch")
-        print("Keys: [space] record/stop  [p] reference  [l] last take  [s] save  [q] quit\n")
-
-        ref_play = to_mono_at(ref_samples, ref_rate, io_.sample_rate)
-        io_.play(ref_play)
-        run_session(conninfo, ref, ref_play, io_)
+    save = save_callback(conninfo, cfg, ref)
+    with aio.open_stream(cfg) as stream:
+        aio.play(stream, ref_play)
+        run_session(save, ref_play, stream, int(args.preroll * cfg.sample_rate))
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import io
 import soundfile as sf
 import uuid
 import hashlib
+import numpy as np
 
 
 SQL_RANDOM_UUID = """
@@ -71,12 +72,8 @@ def fetch_reference(conninfo: str, ref_uuid: str | None, kind: str) -> dict:
         return row
 
 
-def save_take(conninfo: str, ref: dict, samples: np.ndarray, sample_rate: int) -> uuid.UUID:
+def save_take(conninfo: str, ref: dict, data: bytes, sample_rate: int, n_samples: int) -> uuid.UUID:
     """Store a take as an audio row plus a recording row (sharing one uuid)."""
-    buf = io.BytesIO()
-    sf.write(buf, samples, sample_rate, format="FLAC", subtype="PCM_24")
-    data = buf.getvalue()
-
     take_uuid = uuid.uuid4()
     audio_row = {
         "uuid": take_uuid,
@@ -88,8 +85,8 @@ def save_take(conninfo: str, ref: dict, samples: np.ndarray, sample_rate: int) -
         "codec": "flac",
         "sample_rate": sample_rate,
         "channels": 1,
-        "samples": len(samples),
-        "duration": len(samples) / sample_rate,
+        "samples": n_samples,
+        "duration": n_samples / sample_rate,
         "data": data,
     }
     with psycopg.connect(conninfo) as conn:  # commits both inserts together on success
