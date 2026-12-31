@@ -25,8 +25,6 @@ def meter(peak: float, width: int = 30) -> str:
 
 
 def run_session(
-  # conninfo: str,
-  # ref: dict,
   save: Callable[[np.ndarray], uuid.UUID],
   ref_play: np.ndarray,
   stream: Stream,
