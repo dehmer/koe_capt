@@ -1,6 +1,5 @@
 import io
 import soxr
-import io
 import soundfile as sf
 import numpy as np
 
